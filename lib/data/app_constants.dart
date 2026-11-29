@@ -5,7 +5,7 @@ class AppConstants {
 
   // true  = demo mode: the app shows made-up letters, no server needed.
   // false = send camera frames to the Django server at [serverUrl].
-  static const bool useMockServer = true;
+  static const bool useMockServer = false;
 
   // Django server address.
   // Android emulator: http://10.0.2.2:8000
@@ -19,6 +19,8 @@ class AppConstants {
   static const double minConfidence = 0.5;
 
   // The 26 BISINDO letters A-Z.
-  static final List<String> alphabet =
-      List.generate(26, (i) => String.fromCharCode(65 + i));
+  static final List<String> alphabet = List.generate(
+    26,
+    (i) => String.fromCharCode(65 + i),
+  );
 }
