@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_constants.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/letter_tile.dart';
+import '../../widgets/letter_photo.dart';
 import '../../widgets/screen_header.dart';
 
 class LearnScreen extends StatelessWidget {
@@ -16,15 +16,13 @@ class LearnScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              letter,
-              style: const TextStyle(
-                fontSize: 72,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
+            LetterPhoto(
+              letter: letter,
+              size: 240,
+              radius: 20,
+              fallbackFontSize: 96,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 12),
             Text(
               'Letter $letter',
               style: const TextStyle(
@@ -32,11 +30,6 @@ class LearnScreen extends StatelessWidget {
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink,
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'A reference photo of this sign will go here.',
-              style: TextStyle(color: AppColors.muted),
             ),
           ],
         ),
@@ -60,17 +53,55 @@ class LearnScreen extends StatelessWidget {
             child: GridView.builder(
               padding: const EdgeInsets.only(bottom: 20),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 4,
+                crossAxisCount: 3,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),
               itemCount: AppConstants.alphabet.length,
               itemBuilder: (context, i) {
                 final letter = AppConstants.alphabet[i];
-                return LetterTile(
-                  letter: letter,
-                  fontSize: 28,
-                  onTap: () => _showLetter(context, letter),
+                return Material(
+                  color: AppColors.surface,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: AppColors.line),
+                  ),
+                  child: InkWell(
+                    onTap: () => _showLetter(context, letter),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        LetterPhoto(
+                          letter: letter,
+                          radius: 0,
+                          fallbackFontSize: 40,
+                        ),
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.ink,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              letter,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 );
               },
             ),
