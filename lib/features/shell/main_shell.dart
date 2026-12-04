@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../history/history_screen.dart';
 import '../home/home_screen.dart';
 import '../learn/learn_screen.dart';
+import '../practice/practice_screen.dart';
 import '../scan/scan_screen.dart';
 
 /// Holds the bottom navigation bar and switches between the four tabs.
@@ -18,19 +18,28 @@ class _MainShellState extends State<MainShell> {
 
   void _go(int i) => setState(() => _index = i);
 
+  // Only the open tab is built, so only one tab uses the camera at a time.
+  Widget _page() {
+    switch (_index) {
+      case 0:
+        return HomeScreen(
+          onOpenScan: () => _go(1),
+          onOpenLearn: () => _go(2),
+          onOpenPractice: () => _go(3),
+        );
+      case 1:
+        return const ScanScreen();
+      case 2:
+        return const LearnScreen();
+      default:
+        return const PracticeScreen();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      HomeScreen(onOpenScan: () => _go(1), onOpenLearn: () => _go(2)),
-      ScanScreen(active: _index == 1),
-      const LearnScreen(),
-      const HistoryScreen(),
-    ];
-
     return Scaffold(
-      // IndexedStack keeps each tab alive, so the camera and scroll
-      // positions are not reset when you switch tabs.
-      body: SafeArea(child: IndexedStack(index: _index, children: pages)),
+      body: SafeArea(child: _page()),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _go,
@@ -51,9 +60,9 @@ class _MainShellState extends State<MainShell> {
             label: 'Learn',
           ),
           NavigationDestination(
-            icon: Icon(Icons.history),
-            selectedIcon: Icon(Icons.history),
-            label: 'History',
+            icon: Icon(Icons.spellcheck),
+            selectedIcon: Icon(Icons.spellcheck),
+            label: 'Practice',
           ),
         ],
       ),

@@ -11,10 +11,12 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.onOpenScan,
     required this.onOpenLearn,
+    required this.onOpenPractice,
   });
 
   final VoidCallback onOpenScan;
   final VoidCallback onOpenLearn;
+  final VoidCallback onOpenPractice;
 
   @override
   Widget build(BuildContext context) {
@@ -62,18 +64,11 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 28),
         const SectionHeader(title: 'Practice'),
         const SizedBox(height: 4),
-        const PracticeRow(
+        PracticeRow(
           icon: Icons.spellcheck,
-          title: 'Build a word',
-          subtitle: 'Spell words one sign at a time.',
-          comingSoon: true,
-        ),
-        const Divider(height: 1, color: AppColors.line),
-        const PracticeRow(
-          icon: Icons.quiz_outlined,
-          title: 'Quiz',
-          subtitle: 'Check what you have learned.',
-          comingSoon: true,
+          title: 'Spell a word',
+          subtitle: 'Sign the letters of a random word.',
+          onTap: onOpenPractice,
         ),
       ],
     );
