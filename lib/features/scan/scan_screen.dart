@@ -24,6 +24,8 @@ class ScanScreen extends StatefulWidget {
 
 class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
   CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  CameraLensDirection _lens = CameraLensDirection.back;
   Timer? _timer;
   bool _starting = false;
   bool _busy = false;
@@ -77,8 +79,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       if (cameras.isEmpty) {
         throw CameraException('NoCamera', 'No camera found on this device.');
       }
+      _cameras = cameras;
       final cam = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
+        (c) => c.lensDirection == _lens,
         orElse: () => cameras.first,
       );
       final controller = CameraController(
@@ -129,6 +132,41 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
   }
 
+  bool get _canSwitch =>
+      _controller != null &&
+      _cameras.any((c) => c.lensDirection == CameraLensDirection.back) &&
+      _cameras.any((c) => c.lensDirection == CameraLensDirection.front);
+
+  /// Switches between the back camera and the front (selfie) camera.
+  Future<void> _switchCamera() async {
+    if (_starting || _controller == null) return;
+    _timer?.cancel();
+    _timer = null;
+
+    // Let a photo that is already being processed finish first.
+    var waited = 0;
+    while (_busy && waited < 40) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      waited++;
+    }
+
+    final old = _controller;
+    _recent.clear();
+    setState(() {
+      _lens = _lens == CameraLensDirection.back
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
+      _controller = null;
+      _letter = null;
+      _confidence = 0;
+      _status = 'Looking for a hand...';
+    });
+    // Wait until the old preview has left the screen, then free the camera.
+    await WidgetsBinding.instance.endOfFrame;
+    await old?.dispose();
+    if (mounted && widget.active) await _startCamera();
+  }
+
   Future<void> _captureAndRecognize() async {
     final c = _controller;
     if (_busy ||
@@ -150,8 +188,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       _applyResult(result);
     } on RecognitionException catch (e) {
       if (mounted) setState(() => _status = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _status = 'Could not take a photo.');
+    } catch (e) {
+      debugPrint('Scan error: $e');
+      if (mounted) setState(() => _status = 'Error: $e');
     } finally {
       _busy = false;
     }
@@ -219,6 +258,23 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                         child: CustomPaint(painter: _CornerPainter()),
                       ),
                     ),
+                    if (_canSwitch)
+                      Positioned(
+                        bottom: 16,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: IconButton.filled(
+                            onPressed: _switchCamera,
+                            tooltip: 'Switch camera',
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.accent,
+                              foregroundColor: AppColors.ink,
+                            ),
+                            icon: const Icon(Icons.cameraswitch_outlined),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -227,7 +283,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
           const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(child: _ResultBox(label: 'Letter', value: _letter ?? '-')),
+              Expanded(
+                child: _ResultBox(label: 'Letter', value: _letter ?? '-'),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: _ResultBox(
