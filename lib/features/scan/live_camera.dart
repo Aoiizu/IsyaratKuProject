@@ -37,7 +37,9 @@ class LiveCamera extends StatefulWidget {
   State<LiveCamera> createState() => _LiveCameraState();
 }
 
-class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
+class _LiveCameraState extends State<LiveCamera>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _pulse;
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   CameraLensDirection _lens = CameraLensDirection.back;
@@ -55,6 +57,10 @@ class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
     _startCamera();
   }
 
@@ -71,6 +77,7 @@ class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _pulse.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -146,6 +153,14 @@ class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
     _report();
     // Dispose after the preview has left the screen.
     WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
+  }
+
+  // White while the camera starts, yellow while looking for a sign,
+  // green once a letter is recognized.
+  Color get _boxColor {
+    if (_controller == null) return Colors.white38;
+    if (_letter != null) return const Color(0xFF2BB673);
+    return AppColors.accent;
   }
 
   bool get _canSwitch =>
@@ -252,7 +267,16 @@ class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
             Positioned.fill(child: _buildCameraArea()),
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(painter: _CornerPainter()),
+                child: AnimatedBuilder(
+                  animation: _pulse,
+                  builder: (context, _) => CustomPaint(
+                    painter: _ScanBoxPainter(
+                      color: _boxColor,
+                      t: _pulse.value,
+                      showLine: _controller != null && _letter == null,
+                    ),
+                  ),
+                ),
               ),
             ),
             if (_canSwitch)
@@ -339,33 +363,52 @@ class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
   }
 }
 
-/// Draws the four corner brackets of the viewfinder.
-class _CornerPainter extends CustomPainter {
+/// Draws a rounded square in the middle of the camera. While a sign is being
+/// looked for, a line sweeps up and down inside it.
+class _ScanBoxPainter extends CustomPainter {
+  const _ScanBoxPainter({
+    required this.color,
+    required this.t,
+    required this.showLine,
+  });
+
+  final Color color;
+  final double t;
+  final bool showLine;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = AppColors.accent
-      ..strokeWidth = 4
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    const m = 18.0;
-    const l = 34.0;
-    final w = size.width;
-    final h = size.height;
+    final side = size.shortestSide * 0.72;
+    final rect = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: side,
+      height: side,
+    );
+    final box = RRect.fromRectAndRadius(rect, const Radius.circular(22));
+    canvas.drawRRect(
+      box,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4,
+    );
 
-    canvas.drawLine(const Offset(m, m), const Offset(m + l, m), p);
-    canvas.drawLine(const Offset(m, m), const Offset(m, m + l), p);
-
-    canvas.drawLine(Offset(w - m, m), Offset(w - m - l, m), p);
-    canvas.drawLine(Offset(w - m, m), Offset(w - m, m + l), p);
-
-    canvas.drawLine(Offset(m, h - m), Offset(m + l, h - m), p);
-    canvas.drawLine(Offset(m, h - m), Offset(m, h - m - l), p);
-
-    canvas.drawLine(Offset(w - m, h - m), Offset(w - m - l, h - m), p);
-    canvas.drawLine(Offset(w - m, h - m), Offset(w - m, h - m - l), p);
+    if (showLine) {
+      final y = rect.top + 14 + (rect.height - 28) * t;
+      canvas.drawLine(
+        Offset(rect.left + 14, y),
+        Offset(rect.right - 14, y),
+        Paint()
+          ..color = color
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _ScanBoxPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.t != t ||
+      oldDelegate.showLine != showLine;
 }

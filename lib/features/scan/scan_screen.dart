@@ -34,7 +34,7 @@ class _ScanScreenState extends State<ScanScreen> {
               const Expanded(
                 child: ScreenHeader(
                   title: 'Scan',
-                  subtitle: 'Show a hand sign to the camera.',
+                  subtitle: 'Show a hand sign inside the box.',
                 ),
               ),
               if (AppConstants.useMockServer) const DemoChip(),
