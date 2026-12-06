@@ -129,7 +129,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 const SizedBox(width: 12),
                 LetterPhoto(
                   letter: _word[_index],
-                  size: 72,
+                  size: 88,
                   radius: 14,
                   fallbackFontSize: 32,
                 ),

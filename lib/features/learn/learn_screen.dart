@@ -4,6 +4,7 @@ import '../../data/app_constants.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/letter_photo.dart';
 import '../../widgets/screen_header.dart';
+import 'chart_screen.dart';
 
 class LearnScreen extends StatelessWidget {
   const LearnScreen({super.key});
@@ -44,9 +45,28 @@ class LearnScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ScreenHeader(
-            title: 'Learn',
-            subtitle: 'The 26 letters of the BISINDO alphabet.',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(
+                child: ScreenHeader(
+                  title: 'Learn',
+                  subtitle: 'The 26 letters of the BISINDO alphabet.',
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ChartScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.zoom_out_map, size: 18),
+                  label: const Text('Full chart'),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
           Expanded(
