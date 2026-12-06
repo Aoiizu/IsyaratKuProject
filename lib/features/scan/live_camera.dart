@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -26,7 +27,8 @@ class LiveReading {
 
 /// Live camera box. About every [AppConstants.frameInterval] it takes a photo,
 /// sends it for recognition, and reports the result through [onReading].
-/// A letter is reported only when the last 3 results agree, so it does not flicker.
+/// A box follows the hand on screen, and a letter is reported only when the
+/// last 3 results agree, so it does not flicker.
 /// Used by both the Scan tab and the Practice tab.
 class LiveCamera extends StatefulWidget {
   const LiveCamera({super.key, required this.onReading});
@@ -37,9 +39,7 @@ class LiveCamera extends StatefulWidget {
   State<LiveCamera> createState() => _LiveCameraState();
 }
 
-class _LiveCameraState extends State<LiveCamera>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  late final AnimationController _pulse;
+class _LiveCameraState extends State<LiveCamera> with WidgetsBindingObserver {
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   CameraLensDirection _lens = CameraLensDirection.back;
@@ -53,14 +53,14 @@ class _LiveCameraState extends State<LiveCamera>
   double _confidence = 0;
   String _status = 'Looking for a hand...';
 
+  // Where the hand is, as fractions of the picture: [left, top, right, bottom].
+  List<double>? _handBox;
+  DateTime? _handSeenAt;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
     _startCamera();
   }
 
@@ -77,7 +77,6 @@ class _LiveCameraState extends State<LiveCamera>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    _pulse.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -148,19 +147,12 @@ class _LiveCameraState extends State<LiveCamera>
     _recent.clear();
     _letter = null;
     _confidence = 0;
+    _handBox = null;
     _status = 'Looking for a hand...';
     if (mounted) setState(() {});
     _report();
     // Dispose after the preview has left the screen.
     WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose());
-  }
-
-  // White while the camera starts, yellow while looking for a sign,
-  // green once a letter is recognized.
-  Color get _boxColor {
-    if (_controller == null) return Colors.white38;
-    if (_letter != null) return const Color(0xFF2BB673);
-    return AppColors.accent;
   }
 
   bool get _canSwitch =>
@@ -191,6 +183,7 @@ class _LiveCameraState extends State<LiveCamera>
       _controller = null;
       _letter = null;
       _confidence = 0;
+      _handBox = null;
       _status = 'Looking for a hand...';
     });
     _report();
@@ -229,32 +222,48 @@ class _LiveCameraState extends State<LiveCamera>
     }
   }
 
-  // Smoothing: only change the shown letter when the last 3 frames agree.
   void _applyResult(RecognitionResult r) {
+    final now = DateTime.now();
     _recent.add(r.handFound ? r.letter : null);
     if (_recent.length > 4) _recent.removeAt(0);
-    if (_recent.length < 3) return;
 
-    final last3 = _recent.sublist(_recent.length - 3);
     setState(() {
-      if (last3.every((l) => l == null)) {
-        _letter = null;
-        _confidence = 0;
-        _status = 'No hand found. Show your whole hand.';
-      } else if (last3[0] != null && last3.every((l) => l == last3[0])) {
-        if (r.confidence < AppConstants.minConfidence) {
+      // The box follows the hand. If the hand is gone for a moment, the box
+      // stays for 1.5 seconds and then disappears.
+      if (r.handFound && r.box != null && r.box!.length == 4) {
+        _handBox = r.box;
+        _handSeenAt = now;
+      } else if (_handSeenAt != null &&
+          now.difference(_handSeenAt!) > const Duration(milliseconds: 1500)) {
+        _handBox = null;
+      }
+
+      // Smoothing: only change the shown letter when the last 3 frames agree.
+      if (_recent.length >= 3) {
+        final last3 = _recent.sublist(_recent.length - 3);
+        if (last3.every((l) => l == null)) {
           _letter = null;
           _confidence = 0;
-          _status = 'Not sure. Try a clearer view of the sign.';
-        } else {
-          _letter = last3[0];
-          _confidence = r.confidence;
-          _status = 'Read from the last 3 frames.';
+          _status = 'No hand found. Show your whole hand.';
+        } else if (last3[0] != null && last3.every((l) => l == last3[0])) {
+          if (r.confidence < AppConstants.minConfidence) {
+            _letter = null;
+            _confidence = 0;
+            _status = 'Not sure. Try a clearer view of the sign.';
+          } else {
+            _letter = last3[0];
+            _confidence = r.confidence;
+            _status = 'Read from the last 3 frames.';
+          }
         }
       }
     });
-    _report();
+    if (_recent.length >= 3) _report();
   }
+
+  // Yellow while reading, green once a letter is recognized.
+  Color get _boxColor =>
+      _letter != null ? const Color(0xFF2BB673) : AppColors.accent;
 
   @override
   Widget build(BuildContext context) {
@@ -265,20 +274,7 @@ class _LiveCameraState extends State<LiveCamera>
         child: Stack(
           children: [
             Positioned.fill(child: _buildCameraArea()),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (context, _) => CustomPaint(
-                    painter: _ScanBoxPainter(
-                      color: _boxColor,
-                      t: _pulse.value,
-                      showLine: _controller != null && _letter == null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            Positioned.fill(child: IgnorePointer(child: _buildHandBox())),
             if (_canSwitch)
               Positioned(
                 bottom: 16,
@@ -299,6 +295,94 @@ class _LiveCameraState extends State<LiveCamera>
           ],
         ),
       ),
+    );
+  }
+
+  /// The box that follows the hand, with the letter on top once it is known.
+  Widget _buildHandBox() {
+    final c = _controller;
+    final b = _handBox;
+    if (c == null || b == null || c.value.previewSize == null) {
+      return const SizedBox.shrink();
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final boxW = constraints.maxWidth;
+        final boxH = constraints.maxHeight;
+
+        // The preview is shown with BoxFit.cover (see _buildCameraArea), so
+        // the picture is scaled to fill the box and centred. Do the same
+        // maths here to turn "fractions of the picture" into screen pixels.
+        final ps = c.value.previewSize!;
+        final picW = ps.height;
+        final picH = ps.width;
+        final scale = math.max(boxW / picW, boxH / picH);
+        final shownW = picW * scale;
+        final shownH = picH * scale;
+        final offX = (boxW - shownW) / 2;
+        final offY = (boxH - shownH) / 2;
+
+        var x1 = b[0];
+        var x2 = b[2];
+        if (_lens == CameraLensDirection.front) {
+          // The selfie preview is mirrored, the photo is not.
+          final t = 1 - x2;
+          x2 = 1 - x1;
+          x1 = t;
+        }
+        final left = (offX + x1 * shownW).clamp(0.0, boxW).toDouble();
+        final right = (offX + x2 * shownW).clamp(0.0, boxW).toDouble();
+        final top = (offY + b[1] * shownH).clamp(0.0, boxH).toDouble();
+        final bottom = (offY + b[3] * shownH).clamp(0.0, boxH).toDouble();
+
+        final color = _boxColor;
+        const move = Duration(milliseconds: 350);
+
+        return Stack(
+          children: [
+            AnimatedPositioned(
+              duration: move,
+              curve: Curves.easeOut,
+              left: left,
+              top: top,
+              width: math.max(0.0, right - left),
+              height: math.max(0.0, bottom - top),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: color, width: 4),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+              ),
+            ),
+            if (_letter != null)
+              AnimatedPositioned(
+                duration: move,
+                curve: Curves.easeOut,
+                left: left,
+                top: math.max(4.0, top - 32),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$_letter  ${(_confidence * 100).round()}%',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -361,54 +445,4 @@ class _LiveCameraState extends State<LiveCamera>
       ),
     );
   }
-}
-
-/// Draws a rounded square in the middle of the camera. While a sign is being
-/// looked for, a line sweeps up and down inside it.
-class _ScanBoxPainter extends CustomPainter {
-  const _ScanBoxPainter({
-    required this.color,
-    required this.t,
-    required this.showLine,
-  });
-
-  final Color color;
-  final double t;
-  final bool showLine;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final side = size.shortestSide * 0.72;
-    final rect = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: side,
-      height: side,
-    );
-    final box = RRect.fromRectAndRadius(rect, const Radius.circular(22));
-    canvas.drawRRect(
-      box,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
-    );
-
-    if (showLine) {
-      final y = rect.top + 14 + (rect.height - 28) * t;
-      canvas.drawLine(
-        Offset(rect.left + 14, y),
-        Offset(rect.right - 14, y),
-        Paint()
-          ..color = color
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScanBoxPainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.t != t ||
-      oldDelegate.showLine != showLine;
 }
