@@ -10,7 +10,7 @@ class AppConstants {
   // Django server address.
   // Android emulator: http://10.0.2.2:8000
   // Real phone: http://<your PC IP on the same Wi-Fi>:8000
-  static const String serverUrl = 'http://192.168.0.104:8000';
+  static const String serverUrl = 'http://192.168.0.101:8000';
 
   // How often the camera sends a frame for recognition.
   static const Duration frameInterval = Duration(milliseconds: 800);
